@@ -1,0 +1,31 @@
+name: インスタ投稿の確認依頼
+
+on:
+  schedule:
+    # 毎日 日本時間20:00（UTC 11:00）に、翌日の投稿予定を確認ページに書き出す
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "確認したい日（例 2026-12-01）。空なら明日"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 翌日の投稿予定を書き出す
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_DATE: ${{ github.event.inputs.date }}
+          IMAGE_BASE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/instagram/images
+        run: python scripts/instagram_preview.py

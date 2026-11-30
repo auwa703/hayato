@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  issues: read
 
 concurrency:
   group: instagram-post
@@ -34,7 +35,9 @@ jobs:
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: "17841406324224680"
-          IMAGE_BASE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/instagram/images
+          IMAGE_BASE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/instagram/images
+          REQUIRE_APPROVAL: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/instagram_post.py ${{ github.event.inputs.mode || 'run' }}
 
       - name: 投稿済みの記録を保存する
