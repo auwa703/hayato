@@ -15,6 +15,7 @@ instagram/posts.csv を読み、投稿時刻を過ぎた未投稿の投稿を In
   IMAGE_BASE_URL   … 画像を置いた場所のURL（末尾 / なし）
 """
 import csv
+
 import json
 import os
 import sys
@@ -22,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from datetime import datetime, timedelta, timezone
 
 JST = timezone(timedelta(hours=9))
@@ -82,9 +84,11 @@ def load_posts():
         tags = (r.get("ハッシュタグ") or "").strip()
         if tags:
             caption += "\n\n" + tags
+        kind = (r.get("種類") or "フィード").strip()
         posts.append({
             "行": i,
-            "key": f"{r['日付'].strip()} {r['時間'].strip()} {r['店舗'].strip()}",
+            "kind": kind,
+            "key": f"{r['日付'].strip()} {r['時間'].strip()} {kind} {r['店舗'].strip()}",
             "when": when,
             "image": r["画像ファイル名"].strip(),
             "caption": caption,
@@ -108,7 +112,9 @@ def save_posted(posted):
 def problems(post):
     """投稿してはいけない理由を返す（なければ空）"""
     out = []
-    if "【" in post["caption"] or "】" in post["caption"]:
+    if post["kind"] not in ("フィード", "ストーリー"):
+        out.append("種類は「フィード」か「ストーリー」にしてください")
+    if post["kind"] == "フィード" and ("【" in post["caption"] or "】" in post["caption"]):
         out.append("投稿文に【　】の未記入部分が残っています")
     if not post["image"]:
         out.append("画像ファイル名が空です")
@@ -121,9 +127,13 @@ def problems(post):
     return out
 
 
-def publish(host, token, ig_id, image_url, caption):
-    c = api(host, "POST", f"{ig_id}/media",
-            {"image_url": image_url, "caption": caption, "access_token": token})
+def publish(host, token, ig_id, image_url, caption, kind="フィード"):
+    params = {"image_url": image_url, "access_token": token}
+    if kind == "ストーリー":
+        params["media_type"] = "STORIES"  # ストーリーには文章が表示されない
+    else:
+        params["caption"] = caption
+    c = api(host, "POST", f"{ig_id}/media", params)
     cid = c["id"]
     for _ in range(30):  # 最大約5分待つ
         st = api(host, "GET", cid, {"fields": "status_code", "access_token": token})
@@ -178,7 +188,27 @@ def main():
         print("今の時間に投稿するものはありません")
         return 0
 
+    need_ok = os.environ.get("REQUIRE_APPROVAL") == "1"
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    answers = {}
     for p in sorted(due, key=lambda x: x["when"]):
+        if need_ok and now - p["when"] <= LATE_LIMIT:
+            day = p["when"].strftime("%Y-%m-%d")
+            if day not in answers:
+                import github_issue as gh
+                try:
+                    answers[day] = gh.approval(repo, day)
+                except Exception as e:
+                    print(f"⚠ 確認ページを読めませんでした（{e}）。念のため投稿しません")
+                    answers[day] = "error"
+            ans = answers[day]
+            if ans == "ng":
+                print(f"🛑 {p['key']}：NGの返事があったので投稿しません")
+                posted[p["key"]] = {"status": "rejected", "at": now.isoformat()}
+                continue
+            if ans != "ok":
+                print(f"⏸ {p['key']}：まだOKの返事がないので待ちます")
+                continue
         if now - p["when"] > LATE_LIMIT:
             print(f"⏭ {p['key']}：予定時刻を3時間以上過ぎたので投稿しません")
             posted[p["key"]] = {"status": "skipped_late", "at": now.isoformat()}
@@ -190,7 +220,7 @@ def main():
             continue
         url = f"{base}/{urllib.parse.quote(p['image'])}"
         try:
-            media_id = publish(host, token, ig_id, url, p["caption"])
+            media_id = publish(host, token, ig_id, url, p["caption"], p["kind"])
         except ApiError as e:
             print(f"❌ {p['key']}：投稿に失敗しました → {e}")
             failed = True
