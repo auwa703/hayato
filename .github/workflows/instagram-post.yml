@@ -1,0 +1,49 @@
+name: インスタ自動投稿
+
+on:
+  schedule:
+    # 日本時間 9:00〜18:30 の間、30分ごとに確認（GitHubの時刻はUTC＝日本時間−9時間）
+    - cron: "*/30 0-9 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check=トークン確認 / dry=投稿予定の確認 / run=本番"
+        required: true
+        default: "check"
+        type: choice
+        options: [check, dry, run]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 投稿する
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: "17841406324224680"
+          IMAGE_BASE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/instagram/images
+        run: python scripts/instagram_post.py ${{ github.event.inputs.mode || 'run' }}
+
+      - name: 投稿済みの記録を保存する
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain instagram/posted.json)" ]; then
+            git config user.name "hayato-bot"
+            git config user.email "hayato-bot@users.noreply.github.com"
+            git add instagram/posted.json
+            git commit -m "インスタ投稿の記録を更新"
+            git push
+          fi
