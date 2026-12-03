@@ -3,7 +3,7 @@ name: インスタ自動投稿
 on:
   schedule:
     # 日本時間 9:00〜18:30 の間、30分ごとに確認（GitHubの時刻はUTC＝日本時間−9時間）
-    - cron: "*/30 0-9 * * *"
+    - cron: "7,37 0-9 * * *"
   workflow_dispatch:
     inputs:
       mode:
