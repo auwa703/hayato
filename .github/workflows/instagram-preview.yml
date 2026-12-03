@@ -3,7 +3,7 @@ name: インスタ投稿の確認依頼
 on:
   schedule:
     # 毎日 日本時間20:00（UTC 11:00）に、翌日の投稿予定を確認ページに書き出す
-    - cron: "0 11 * * *"
+    - cron: "13 11 * * *"
   workflow_dispatch:
     inputs:
       date:
